@@ -1,4 +1,5 @@
 import csv
+import datetime
 import json
 from pathlib import Path
 
@@ -21,6 +22,64 @@ def test_ids_count_up(tmp_path, capsys):
     main(["--file", path, "add", "Kitchen", "Patch drywall"])
     main(["--file", path, "add", "Bath", "Set toilet"])
     assert "Added 2: Bath - Set toilet" in capsys.readouterr().out
+
+
+def test_add_persists_due_date_and_defaults_to_none(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    assert main(["--file", path, "add", "Kitchen", "Patch drywall", "--due", "2027-01-05"]) == 0
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    capsys.readouterr()
+
+    items = json.loads(Path(path).read_text(encoding="utf-8"))
+    assert items[0]["due"] == "2027-01-05"
+    assert items[1]["due"] is None
+
+
+def test_add_rejects_invalid_due_date_without_writing(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    main(["--file", str(path), "add", "Kitchen", "Existing"])
+    before = path.read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    assert main(["--file", str(path), "add", "Kitchen", "Patch drywall", "--due", "2027-02-30"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Not a date: 2027-02-30\n"
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_late_lists_open_items_before_today_in_due_order(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Later", "--due", "2027-01-05"])
+    main(["--file", path, "add", "Bath", "Old", "--due", "2027-01-01"])
+    main(["--file", path, "add", "Office", "Today", "--due", "2027-01-06"])
+    main(["--file", path, "add", "Hall", "Undated"])
+    main(["--file", path, "done", "3"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == (
+        "2 Bath - Old (due 2027-01-01)\n"
+        "1 Kitchen - Later (due 2027-01-05)\n"
+    )
+
+
+def test_late_without_today_uses_current_date(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    due = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+    main(["--file", path, "add", "Kitchen", "Yesterday", "--due", due])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late"]) == 0
+    assert capsys.readouterr().out == f"1 Kitchen - Yesterday (due {due})\n"
+
+
+def test_late_empty_prints_message_and_legacy_items_work(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    path.write_text(json.dumps([{"id": 1, "room": "Kitchen", "task": "Old", "done": False}]))
+
+    assert main(["--file", str(path), "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == "Nothing is late\n"
 
 
 def test_list_filters_open_items_by_room_case_and_spaces(tmp_path, capsys):

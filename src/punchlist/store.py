@@ -38,13 +38,14 @@ def save(path: Path, items: list[dict]) -> None:
             Path(temporary_path).unlink(missing_ok=True)
 
 
-def add(path: Path, room: str, task: str) -> dict:
+def add(path: Path, room: str, task: str, due: str | None = None) -> dict:
     items = load(path)
     item = {
         "id": max((i["id"] for i in items), default=0) + 1,
         "room": room,
         "task": task,
         "done": False,
+        "due": due,
     }
     items.append(item)
     save(path, items)
