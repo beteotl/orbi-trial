@@ -17,6 +17,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="show every item")
     done = commands.add_parser("done", help="mark an item done")
     done.add_argument("id", type=int)
+    export = commands.add_parser("export", help="export items as CSV")
+    export.add_argument("output", type=Path)
     return parser
 
 
@@ -35,4 +37,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"No item {args.id}", file=sys.stderr)
             return 1
         print(f"Done {item['id']}: {item['room']} - {item['task']}")
+    elif args.command == "export":
+        try:
+            count = store.export_csv(args.file, args.output)
+        except OSError:
+            print(f"Cannot write {args.output}", file=sys.stderr)
+            return 1
+        print(f"Exported {count} items to {args.output}")
     return 0

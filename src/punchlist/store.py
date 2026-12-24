@@ -1,5 +1,6 @@
 """Punch list items kept in one JSON file."""
 
+import csv
 import json
 from pathlib import Path
 
@@ -35,3 +36,18 @@ def mark_done(path: Path, item_id: int) -> dict | None:
             save(path, items)
             return item
     return None
+
+
+def export_csv(path: Path, output: Path) -> int:
+    items = sorted(load(path), key=lambda item: item["id"])
+    with output.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(["id", "room", "task", "done"])
+        for item in items:
+            writer.writerow([
+                item["id"],
+                item["room"],
+                item["task"],
+                "yes" if item["done"] else "no",
+            ])
+    return len(items)
