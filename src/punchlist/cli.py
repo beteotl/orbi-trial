@@ -1,6 +1,8 @@
 """Command line for the punch list."""
 
 import argparse
+import datetime
+import re
 import sys
 from pathlib import Path
 
@@ -14,6 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
     add = commands.add_parser("add", help="add an item")
     add.add_argument("room")
     add.add_argument("task")
+    add.add_argument("--due", help="deadline in YYYY-MM-DD format")
     list_command = commands.add_parser("list", help="show items")
     list_command.add_argument("--open", action="store_true", help="show only open items")
     list_command.add_argument("--room", help="show only items in a room")
@@ -22,14 +25,28 @@ def build_parser() -> argparse.ArgumentParser:
     done.add_argument("id", type=int)
     export = commands.add_parser("export", help="export items as CSV")
     export.add_argument("output", type=Path)
+    late = commands.add_parser("late", help="show late items")
+    late.add_argument("--today", help="consider items late before YYYY-MM-DD")
     return parser
+
+
+def parse_date(value: str) -> datetime.date | None:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return None
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.command == "add":
-            item = store.add(args.file, args.room, args.task)
+            if args.due is not None and parse_date(args.due) is None:
+                print(f"Not a date: {args.due}", file=sys.stderr)
+                return 1
+            item = store.add(args.file, args.room, args.task, args.due)
             print(f"Added {item['id']}: {item['room']} - {item['task']}")
         elif args.command == "list":
             items = store.load(args.file)
@@ -63,6 +80,26 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"No item {args.id}", file=sys.stderr)
                 return 1
             print(f"Done {item['id']}: {item['room']} - {item['task']}")
+        elif args.command == "late":
+            today = args.today if args.today is not None else datetime.date.today().isoformat()
+            if parse_date(today) is None:
+                print(f"Not a date: {today}", file=sys.stderr)
+                return 1
+            late_items = [
+                item for item in store.load(args.file)
+                if not item.get("done")
+                and item.get("due") is not None
+                and item["due"] < today
+            ]
+            late_items.sort(key=lambda item: (item["due"], item["id"]))
+            if not late_items:
+                print("Nothing is late")
+            else:
+                for item in late_items:
+                    print(
+                        f"{item['id']} {item['room']} - {item['task']} "
+                        f"(due {item['due']})"
+                    )
         elif args.command == "export":
             try:
                 count = store.export_csv(args.file, args.output)
