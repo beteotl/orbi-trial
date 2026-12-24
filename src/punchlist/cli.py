@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "search":
             word = args.word.casefold()
             items = sorted(
-                (item for item in store.load(args.file) if word in item["task"].casefold()),
+                (item for item in store.load(args.file) if word in (item["room"] + " " + item["task"]).casefold()),
                 key=lambda item: item["id"],
             )
             if not items:
