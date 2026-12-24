@@ -171,6 +171,70 @@ def test_done_missing_item_reports_error_and_preserves_file(tmp_path, capsys):
     assert Path(path).read_text(encoding="utf-8") == before
 
 
+def test_remove_one_item_preserves_remaining_ids(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    main(["--file", path, "add", "Office", "Paint walls"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "remove", "3"]) == 0
+    assert capsys.readouterr().out == "Removed 3: Office - Paint walls\n"
+    assert [item["id"] for item in json.loads(Path(path).read_text())] == [1, 2]
+
+
+def test_remove_missing_item_reports_error_and_preserves_file(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    before = Path(path).read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    assert main(["--file", path, "remove", "9"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "No item 9\n"
+    assert Path(path).read_text(encoding="utf-8") == before
+
+
+def test_remove_done_removes_finished_items_and_preserves_open_ids(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    main(["--file", path, "add", "Office", "Paint walls"])
+    main(["--file", path, "done", "1"])
+    main(["--file", path, "done", "3"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "remove", "--done"]) == 0
+    assert capsys.readouterr().out == "Removed 2 finished items\n"
+    assert json.loads(Path(path).read_text(encoding="utf-8")) == [
+        {"id": 2, "room": "Bath", "task": "Set toilet", "done": False, "due": None}
+    ]
+
+
+def test_remove_done_with_no_finished_items_is_successful(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "remove", "--done"]) == 0
+    assert capsys.readouterr().out == "Removed 0 finished items\n"
+
+
+@pytest.mark.parametrize("argv", [["remove"], ["remove", "3", "--done"]])
+def test_remove_requires_exactly_one_selector(tmp_path, capsys, argv):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    before = Path(path).read_text(encoding="utf-8")
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as error:
+        main(["--file", path, *argv])
+    assert error.value.code == 2
+    assert "usage:" in capsys.readouterr().err
+    assert Path(path).read_text(encoding="utf-8") == before
+
+
 def test_export_writes_items_in_id_order_with_done_values(tmp_path, capsys):
     path = str(tmp_path / "items.json")
     output = tmp_path / "out.csv"
