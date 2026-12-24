@@ -23,6 +23,55 @@ def test_ids_count_up(tmp_path, capsys):
     assert "Added 2: Bath - Set toilet" in capsys.readouterr().out
 
 
+def test_list_filters_open_items_by_room_case_and_spaces(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    main(["--file", path, "add", "kitchen", "Install shelves"])
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    main(["--file", path, "done", "1"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "list", "--open"]) == 0
+    assert capsys.readouterr().out == (
+        "[ ] 2 kitchen - Install shelves\n"
+        "[ ] 3 Bath - Set toilet\n"
+    )
+
+    assert main(["--file", path, "list", "--room", " KITCHEN "]) == 0
+    assert capsys.readouterr().out == (
+        "[x] 1 Kitchen - Patch drywall\n"
+        "[ ] 2 kitchen - Install shelves\n"
+    )
+
+    assert main(["--file", path, "list", "--open", "--room", " KITCHEN "]) == 0
+    assert capsys.readouterr().out == "[ ] 2 kitchen - Install shelves\n"
+
+
+def test_list_filtered_empty_prints_message_but_plain_empty_list_is_silent(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+
+    assert main(["--file", path, "list"]) == 0
+    assert capsys.readouterr().out == ""
+
+    assert main(["--file", path, "list", "--open"]) == 0
+    assert capsys.readouterr().out == "Nothing to show\n"
+
+
+def test_summary_groups_case_variants_and_sorts_rooms(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    main(["--file", path, "add", "bath", "Set toilet"])
+    main(["--file", path, "add", "kITCHen", "Install shelves"])
+    main(["--file", path, "done", "1"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "summary"]) == 0
+    assert capsys.readouterr().out == (
+        "bath: 1 open, 0 done\n"
+        "Kitchen: 1 open, 1 done\n"
+    )
+
+
 def test_done_marks_item_persistently_and_leaves_others_unchanged(tmp_path, capsys):
     path = str(tmp_path / "items.json")
     main(["--file", path, "add", "Kitchen", "Patch drywall"])
