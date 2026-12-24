@@ -1,3 +1,4 @@
+import csv
 from pathlib import Path
 
 from punchlist.cli import main
@@ -48,3 +49,52 @@ def test_done_missing_item_reports_error_and_preserves_file(tmp_path, capsys):
     assert captured.out == ""
     assert captured.err == "No item 99\n"
     assert Path(path).read_text(encoding="utf-8") == before
+
+
+def test_export_writes_items_in_id_order_with_done_values(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    output = tmp_path / "out.csv"
+    main(["--file", path, "add", "Kitchen", "Patch drywall"])
+    main(["--file", path, "add", "Bath", "Set toilet"])
+    main(["--file", path, "done", "1"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "export", str(output)]) == 0
+    assert output.read_text(encoding="utf-8").splitlines()[0] == "id,room,task,done"
+    with output.open(newline="", encoding="utf-8") as file:
+        assert list(csv.reader(file)) == [
+            ["id", "room", "task", "done"],
+            ["1", "Kitchen", "Patch drywall", "yes"],
+            ["2", "Bath", "Set toilet", "no"],
+        ]
+    assert capsys.readouterr().out == f"Exported 2 items to {output}\n"
+
+
+def test_export_preserves_commas_and_quotes_in_tasks(tmp_path):
+    path = str(tmp_path / "items.json")
+    output = tmp_path / "out.csv"
+    task = 'Patch, then say "done"'
+    main(["--file", path, "add", "Kitchen", task])
+
+    assert main(["--file", path, "export", str(output)]) == 0
+    with output.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    assert rows[0]["task"] == task
+
+
+def test_export_empty_list_writes_header(tmp_path, capsys):
+    output = tmp_path / "out.csv"
+
+    assert main(["export", str(output)]) == 0
+    assert output.read_text(encoding="utf-8") == "id,room,task,done\n"
+    assert capsys.readouterr().out == f"Exported 0 items to {output}\n"
+
+
+def test_export_reports_unwritable_destination(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    output = tmp_path / "missing" / "out.csv"
+
+    assert main(["--file", path, "export", str(output)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"Cannot write {output}\n"
