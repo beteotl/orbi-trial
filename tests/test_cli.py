@@ -184,3 +184,104 @@ def test_add_and_done_replace_with_complete_list_files(tmp_path):
     assert isinstance(json.loads(path.read_text(encoding="utf-8")), list)
     assert main(["--file", str(path), "done", "1"]) == 0
     assert json.loads(path.read_text(encoding="utf-8"))[0]["done"] is True
+
+
+def test_add_with_due_saves_date_and_without_due_has_none(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    assert main(["--file", str(path), "add", "Kitchen", "Patch drywall", "--due", "2027-01-05"]) == 0
+    assert main(["--file", str(path), "add", "Bath", "Set toilet"]) == 0
+    items = json.loads(path.read_text(encoding="utf-8"))
+    assert items[0]["due"] == "2027-01-05"
+    assert items[1].get("due") is None
+
+
+def test_add_rejects_impossible_date_and_adds_nothing(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    main(["--file", str(path), "add", "Kitchen", "Patch drywall"])
+    capsys.readouterr()
+    before = path.read_text(encoding="utf-8")
+
+    assert main(["--file", str(path), "add", "Kitchen", "Mud", "--due", "2027-02-30"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Not a date: 2027-02-30\n"
+    assert path.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("value", ["2027-1-5", "20270105", "not-a-date", "2027-13-01", ""])
+def test_add_rejects_non_iso_date_forms(tmp_path, capsys, value):
+    path = tmp_path / "items.json"
+    assert main(["--file", str(path), "add", "Kitchen", "Mud", "--due", value]) == 1
+    assert capsys.readouterr().err == f"Not a date: {value}\n"
+    assert not path.exists()
+
+
+def test_late_lists_open_due_items_oldest_first(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall", "--due", "2027-01-05"])
+    main(["--file", path, "add", "Bath", "Set toilet", "--due", "2027-01-03"])
+    main(["--file", path, "add", "Hall", "Sand floor", "--due", "2027-01-06"])
+    main(["--file", path, "add", "Bedroom", "Paint", "--due", "2027-01-02"])
+    main(["--file", path, "add", "Kitchen", "No deadline"])
+    main(["--file", path, "done", "4"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == (
+        "2 Bath - Set toilet (due 2027-01-03)\n"
+        "1 Kitchen - Patch drywall (due 2027-01-05)\n"
+    )
+
+
+def test_late_defaults_to_current_day(tmp_path, capsys, monkeypatch):
+    from datetime import date
+    import punchlist.cli as cli
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 1, 6)
+
+    monkeypatch.setattr(cli, "date", FixedDate)
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Patch drywall", "--due", "2027-01-05"])
+    main(["--file", path, "add", "Hall", "Sand floor", "--due", "2027-01-06"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late"]) == 0
+    assert capsys.readouterr().out == "1 Kitchen - Patch drywall (due 2027-01-05)\n"
+
+
+def test_late_empty_prints_nothing_is_late(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Hall", "Sand floor", "--due", "2027-01-06"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == "Nothing is late\n"
+
+
+def test_late_rejects_bad_today(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    assert main(["--file", path, "late", "--today", "2027-02-30"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "Not a date: 2027-02-30\n"
+
+
+def test_old_list_file_without_due_still_works(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    path.write_text(json.dumps([
+        {"id": 1, "room": "Kitchen", "task": "Patch drywall", "done": False},
+        {"id": 2, "room": "Bath", "task": "Set toilet", "done": True},
+    ]), encoding="utf-8")
+
+    assert main(["--file", str(path), "list"]) == 0
+    assert "[ ] 1 Kitchen - Patch drywall" in capsys.readouterr().out
+
+    assert main(["--file", str(path), "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == "Nothing is late\n"
+
+    assert main(["--file", str(path), "add", "Hall", "Sand floor", "--due", "2027-01-01"]) == 0
+    assert main(["--file", str(path), "late", "--today", "2027-01-06"]) == 0
+    assert "3 Hall - Sand floor (due 2027-01-01)" in capsys.readouterr().out
