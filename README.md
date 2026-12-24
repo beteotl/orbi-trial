@@ -4,6 +4,7 @@ A small job-site punch list for the command line.
 
 ```
 punchlist add Kitchen "Patch drywall"
+punchlist done 1
 punchlist list
 ```
 

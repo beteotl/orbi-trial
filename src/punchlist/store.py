@@ -25,3 +25,13 @@ def add(path: Path, room: str, task: str) -> dict:
     items.append(item)
     save(path, items)
     return item
+
+
+def mark_done(path: Path, item_id: int) -> dict | None:
+    items = load(path)
+    for item in items:
+        if item["id"] == item_id:
+            item["done"] = True
+            save(path, items)
+            return item
+    return None
