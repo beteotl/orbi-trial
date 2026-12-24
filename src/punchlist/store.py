@@ -62,6 +62,25 @@ def mark_done(path: Path, item_id: int) -> dict | None:
     return None
 
 
+def remove(path: Path, item_id: int) -> dict | None:
+    items = load(path)
+    for index, item in enumerate(items):
+        if item["id"] == item_id:
+            removed = items.pop(index)
+            save(path, items)
+            return removed
+    return None
+
+
+def remove_done(path: Path) -> int:
+    items = load(path)
+    remaining = [item for item in items if not item["done"]]
+    removed = len(items) - len(remaining)
+    if removed:
+        save(path, remaining)
+    return removed
+
+
 def export_csv(path: Path, output: Path) -> int:
     items = sorted(load(path), key=lambda item: item["id"])
     with output.open("w", newline="", encoding="utf-8") as file:

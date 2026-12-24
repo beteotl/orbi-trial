@@ -23,6 +23,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("summary", help="summarize items by room")
     done = commands.add_parser("done", help="mark an item done")
     done.add_argument("id", type=int)
+    remove = commands.add_parser("remove", help="remove items")
+    selector = remove.add_mutually_exclusive_group(required=True)
+    selector.add_argument("id", nargs="?", type=int)
+    selector.add_argument("--done", action="store_true", help="remove all finished items")
     export = commands.add_parser("export", help="export items as CSV")
     export.add_argument("output", type=Path)
     late = commands.add_parser("late", help="show late items")
@@ -80,6 +84,16 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"No item {args.id}", file=sys.stderr)
                 return 1
             print(f"Done {item['id']}: {item['room']} - {item['task']}")
+        elif args.command == "remove":
+            if args.done:
+                count = store.remove_done(args.file)
+                print(f"Removed {count} finished items")
+            else:
+                item = store.remove(args.file, args.id)
+                if item is None:
+                    print(f"No item {args.id}", file=sys.stderr)
+                    return 1
+                print(f"Removed {item['id']}: {item['room']} - {item['task']}")
         elif args.command == "late":
             today = args.today if args.today is not None else datetime.date.today().isoformat()
             if parse_date(today) is None:

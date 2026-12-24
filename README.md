@@ -5,6 +5,8 @@ A small job-site punch list for the command line.
 ```
 punchlist add Kitchen "Patch drywall" --due 2027-01-05
 punchlist done 1
+punchlist remove 3
+punchlist remove --done
 punchlist late --today 2027-01-06
 punchlist list
 punchlist list --open
