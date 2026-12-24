@@ -130,6 +130,7 @@ def test_search_matches_task_text_case_insensitively_in_id_order(tmp_path, capsy
     main(["--file", path, "add", "Kitchen", "Set tile"])
     main(["--file", path, "add", "Bath", "Grout TILES"])
     main(["--file", path, "add", "Office", "Patch drywall"])
+    main(["--file", path, "add", "Tile Room", "Patch drywall"])
     capsys.readouterr()
 
     assert main(["--file", path, "search", "Tile"]) == 0
