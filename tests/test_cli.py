@@ -64,6 +64,15 @@ def test_late_lists_open_items_before_today_in_due_order(tmp_path, capsys):
     )
 
 
+def test_late_excludes_item_due_today(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Today", "--due", "2027-01-06"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "late", "--today", "2027-01-06"]) == 0
+    assert capsys.readouterr().out == "Nothing is late\n"
+
+
 def test_late_without_today_uses_current_date(tmp_path, capsys):
     path = str(tmp_path / "items.json")
     due = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()

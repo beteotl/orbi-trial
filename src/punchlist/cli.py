@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
                 item for item in store.load(args.file)
                 if not item.get("done")
                 and item.get("due") is not None
-                and item["due"] <= today
+                and item["due"] < today
             ]
             late_items.sort(key=lambda item: (item["due"], item["id"]))
             if not late_items:
