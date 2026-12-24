@@ -20,6 +20,8 @@ def build_parser() -> argparse.ArgumentParser:
     list_command = commands.add_parser("list", help="show items")
     list_command.add_argument("--open", action="store_true", help="show only open items")
     list_command.add_argument("--room", help="show only items in a room")
+    search = commands.add_parser("search", help="search item task text")
+    search.add_argument("word")
     commands.add_parser("summary", help="summarize items by room")
     done = commands.add_parser("done", help="mark an item done")
     done.add_argument("id", type=int)
@@ -62,6 +64,18 @@ def main(argv: list[str] | None = None) -> int:
                     item for item in items if item["room"].strip().casefold() == room
                 ]
             if not items and (args.open or args.room is not None):
+                print("Nothing to show")
+            else:
+                for item in items:
+                    mark = "x" if item["done"] else " "
+                    print(f"[{mark}] {item['id']} {item['room']} - {item['task']}")
+        elif args.command == "search":
+            word = args.word.casefold()
+            items = sorted(
+                (item for item in store.load(args.file) if word in item["task"].casefold()),
+                key=lambda item: item["id"],
+            )
+            if not items:
                 print("Nothing to show")
             else:
                 for item in items:

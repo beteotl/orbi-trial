@@ -125,6 +125,33 @@ def test_list_filtered_empty_prints_message_but_plain_empty_list_is_silent(tmp_p
     assert capsys.readouterr().out == "Nothing to show\n"
 
 
+def test_search_matches_task_text_case_insensitively_in_id_order(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Set tile"])
+    main(["--file", path, "add", "Bath", "Grout TILES"])
+    main(["--file", path, "add", "Office", "Patch drywall"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "search", "Tile"]) == 0
+    assert capsys.readouterr().out == (
+        "[ ] 1 Kitchen - Set tile\n"
+        "[ ] 2 Bath - Grout TILES\n"
+    )
+
+
+def test_search_includes_done_items_and_reports_no_matches(tmp_path, capsys):
+    path = str(tmp_path / "items.json")
+    main(["--file", path, "add", "Kitchen", "Replace tile"])
+    main(["--file", path, "done", "1"])
+    capsys.readouterr()
+
+    assert main(["--file", path, "search", "TILE"]) == 0
+    assert capsys.readouterr().out == "[x] 1 Kitchen - Replace tile\n"
+
+    assert main(["--file", path, "search", "zzz"]) == 0
+    assert capsys.readouterr().out == "Nothing to show\n"
+
+
 def test_summary_groups_case_variants_and_sorts_rooms(tmp_path, capsys):
     path = str(tmp_path / "items.json")
     main(["--file", path, "add", "Kitchen", "Patch drywall"])
@@ -286,7 +313,13 @@ def test_export_reports_unwritable_destination(tmp_path, capsys):
 
 @pytest.mark.parametrize(
     ("command", "extra"),
-    [("add", ["Kitchen", "Patch drywall"]), ("list", []), ("done", ["1"]), ("export", ["out.csv"])],
+    [
+        ("add", ["Kitchen", "Patch drywall"]),
+        ("list", []),
+        ("search", ["tile"]),
+        ("done", ["1"]),
+        ("export", ["out.csv"]),
+    ],
 )
 def test_damaged_file_reports_plain_error_for_every_command(tmp_path, capsys, command, extra):
     path = tmp_path / "items.json"
