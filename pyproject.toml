@@ -1,0 +1,15 @@
+[project]
+name = "punchlist"
+version = "0.1.0"
+description = "A small job-site punch list for the command line"
+requires-python = ">=3.12"
+
+[project.scripts]
+punchlist = "punchlist.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

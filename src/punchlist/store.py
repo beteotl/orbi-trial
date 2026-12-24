@@ -1,0 +1,27 @@
+"""Punch list items kept in one JSON file."""
+
+import json
+from pathlib import Path
+
+
+def load(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save(path: Path, items: list[dict]) -> None:
+    path.write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
+
+
+def add(path: Path, room: str, task: str) -> dict:
+    items = load(path)
+    item = {
+        "id": max((i["id"] for i in items), default=0) + 1,
+        "room": room,
+        "task": task,
+        "done": False,
+    }
+    items.append(item)
+    save(path, items)
+    return item
