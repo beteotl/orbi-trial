@@ -1,5 +1,8 @@
 import csv
+import json
 from pathlib import Path
+
+import pytest
 
 from punchlist.cli import main
 
@@ -98,3 +101,37 @@ def test_export_reports_unwritable_destination(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == f"Cannot write {output}\n"
+
+
+@pytest.mark.parametrize(
+    ("command", "extra"),
+    [("add", ["Kitchen", "Patch drywall"]), ("list", []), ("done", ["1"]), ("export", ["out.csv"])],
+)
+def test_damaged_file_reports_plain_error_for_every_command(tmp_path, capsys, command, extra):
+    path = tmp_path / "items.json"
+    path.write_bytes(b'{"id":')
+
+    assert main(["--file", str(path), command, *extra]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"Cannot read {path}: the file is damaged\n"
+    assert path.read_bytes() == b'{"id":'
+    if command == "export":
+        assert not (tmp_path / "out.csv").exists()
+
+
+def test_non_list_json_is_damaged(tmp_path, capsys):
+    path = tmp_path / "items.json"
+    path.write_text('{"items": []}', encoding="utf-8")
+
+    assert main(["--file", str(path), "list"]) == 1
+    assert capsys.readouterr().err == f"Cannot read {path}: the file is damaged\n"
+
+
+def test_add_and_done_replace_with_complete_list_files(tmp_path):
+    path = tmp_path / "items.json"
+
+    assert main(["--file", str(path), "add", "Kitchen", "Patch drywall"]) == 0
+    assert isinstance(json.loads(path.read_text(encoding="utf-8")), list)
+    assert main(["--file", str(path), "done", "1"]) == 0
+    assert json.loads(path.read_text(encoding="utf-8"))[0]["done"] is True

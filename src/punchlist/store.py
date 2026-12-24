@@ -2,17 +2,40 @@
 
 import csv
 import json
+import os
+import tempfile
 from pathlib import Path
+
+
+class DamagedFileError(ValueError):
+    """The punch list file is not a JSON list."""
 
 
 def load(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return json.loads(path.read_text(encoding="utf-8"))
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise DamagedFileError from error
+    if not isinstance(items, list):
+        raise DamagedFileError
+    return items
 
 
 def save(path: Path, items: list[dict]) -> None:
-    path.write_text(json.dumps(items, indent=2) + "\n", encoding="utf-8")
+    temporary_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=path.parent, delete=False
+        ) as temporary:
+            temporary_path = temporary.name
+            temporary.write(json.dumps(items, indent=2) + "\n")
+        os.replace(temporary_path, path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            Path(temporary_path).unlink(missing_ok=True)
 
 
 def add(path: Path, room: str, task: str) -> dict:
